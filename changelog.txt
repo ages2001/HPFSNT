@@ -1,5 +1,16 @@
 HPFSNT - Changelog
 
+v1.1.0.0
+Changelog:
+- Fixed Windows NT 3.1 hanging at "Shutdown in progress" with the disk light stuck on: the shutdown-time flush of the disk's hardware cache waited without a timeout and never returned on NT 3.1. HPFS volumes are written through and already consistent, so that flush is now skipped at shutdown.
+- Large non-cached reads and writes are split into pieces the disk stack accepts (1 MB each) rather than handed to the disk in one oversized IRP, which could bugcheck on a large volume.
+- Fixed byte-range locks being left behind when a file was closed: the next lock on the file waited forever, so on NT 3.5 and later WritePrivateProfileString (and Explorer writing desktop.ini) hung on HPFS volumes.
+- Fixed formatting over a mounted HPFS volume: the old mount stayed in use, re-reading the new file system under its old label (vol showed the old label) and keeping the old root directory's place and the FCBs of the old files, which could be written into the new file system. A volume formatted over now stays dismounted and the next access mounts what is on the disk.
+- A volume re-read after a repair (hpfschk /F) shows the label and root directory times on the disk again.
+- A volume dismounted by the program that locked it no longer writes anything out first: the lock already did, and the disk may hold a new file system by then.
+- hpfschk locks a mounted volume for a read-only check too, so the driver writes out what it has cached first (it could report problems that were not there); the dirty mark a mounted volume carries is no longer reported.
+- hpfsinst finds pinball.sys next to itself; run from another folder (a floppy, say) it failed with error 2.
+
 v1.0.0.0
 Changelog:
 - Initial Release.

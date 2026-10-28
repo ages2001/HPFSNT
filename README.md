@@ -16,7 +16,7 @@ binary, and a kernel-free engine that the tools use too.
 
 | | |
 |---|---|
-| **Version** | 1.0 |
+| **Version** | 1.1 |
 | **File systems** | HPFS, HPFS386 (OS/2 LAN Server) |
 | **Windows** | NT 3.1, 3.5, 3.51, 4.0, 2000, XP (x86); XP x64 / Server 2003 x64 (amd64) |
 | **Access** | read/write, extended attributes, HPFS386 ACLs kept, directory limits |

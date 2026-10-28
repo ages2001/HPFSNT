@@ -221,7 +221,12 @@ HpfsFlushVolume (
         }
     }
 
-    (VOID)HpfsFlushDevice(Vcb);
+    /* Skipped during shutdown: the disk cache-flush waits on a disk stack that
+     * may already be going down (the "Shutdown in progress" hang, disk light on).
+     * Writes are write-through; the disk flushes its own cache at shutdown. */
+    if (!HpfsData.ShuttingDown) {
+        (VOID)HpfsFlushDevice(Vcb);
+    }
 
     return Status;
 }
@@ -290,6 +295,9 @@ HpfsCommonShutdown (
     PHPFS_VCB Vcb;
 
     UNREFERENCED_PARAMETER(Ctx);
+
+    /* Skip the disk cache-flush from here on - it can hang at shutdown. */
+    HpfsData.ShuttingDown = TRUE;
 
     (VOID)ExAcquireResourceSharedLite(&HpfsData.Resource, TRUE);
 

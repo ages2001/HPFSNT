@@ -481,6 +481,9 @@ HpfsNonCachedIo (
         if (Length > Contiguous) {
             Length = Contiguous;
         }
+        if (Length > HPFS_MAX_TRANSFER) {
+            Length = HPFS_MAX_TRANSFER;   /* never hand the disk stack an oversized IRP */
+        }
 
         /* Hotfixes: a replaced sector goes alone, to its spare */
         if (Vcb->Vol.HotfixCount != 0 && !HpfsIsVfcb(Fcb)) {

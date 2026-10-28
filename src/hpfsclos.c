@@ -112,9 +112,13 @@ HpfsDismountVcb (
 
     HpfsPurgeCachedFiles(Vcb);
 
-    /* Metadata: write what is pending, then forget it (re-read on next use) */
+    /* Metadata: write what is pending, then forget it (re-read on next use);
+       a locked volume is the locker's: the lock wrote everything out, and the
+       disk may hold a new file system by now */
     HpfsEngineEnter(Vcb);
-    (VOID)HpfsMetaFlush(Vcb);
+    if (!(Vcb->VcbState & VCB_STATE_LOCKED)) {
+        (VOID)HpfsMetaFlush(Vcb);
+    }
     HpfsMetaPurge(Vcb);
     HpfsRelease(&Vcb->EngineResource);
 
@@ -133,13 +137,24 @@ HpfsDismountVcb (
      * already been purged above, so instead of leaving the volume
      * dismounted-but-alive we keep it mounted and re-read the on-disk
      * structures, which is exactly the fresh state a remount would produce.
+     *
+     * Only while it is still the same HPFS volume, though. Formatted over -
+     * another file system, or a new HPFS volume - it stays dismounted: its
+     * files fail, and the next open is verified, so the I/O manager mounts
+     * what is on the disk now. Reading on as if nothing happened would keep
+     * the old files' fnodes and write into the new file system.
      */
+    if (!(Vcb->VcbState & VCB_STATE_REMOVED) && !HpfsSameVolume(Vcb)) {
+        HPFS_DBG((HPFS_PFX "volume %08lX was formatted over: stays dismounted\n", Vcb->SerialNumber));
+        return FALSE;
+    }
+
     Vcb->VcbState &= ~VCB_STATE_DISMOUNTED;
     Vcb->VcbState |= VCB_STATE_MOUNTED;
     Vcb->VcbState &= ~VCB_STATE_DASD_WRITTEN;
 
     /* Re-read the volume's structures as a fresh mount would */
-    if (!(Vcb->VcbState & VCB_STATE_REMOVED) && !NT_SUCCESS(HpfsLoadVolume(Vcb))) {
+    if (!(Vcb->VcbState & VCB_STATE_REMOVED) && !NT_SUCCESS(HpfsReloadVolume(Vcb))) {
         Vcb->VcbState |= VCB_STATE_READ_ONLY;
     }
 

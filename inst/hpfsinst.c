@@ -77,6 +77,23 @@ static int IsHpfsnt(const char *Path)
     return Found;
 }
 
+/* pinball.sys next to this program, else in the current folder (the
+   installer is often run from another folder, a floppy or a CD) */
+static void SourcePath(char *Out)
+{
+    char *Slash = NULL, *P;
+    DWORD N = GetModuleFileNameA(NULL, Out, MAX_PATH);
+    if (N != 0 && N < MAX_PATH) {
+        for (P = Out; *P; P++) if (*P == '\\') Slash = P;
+    }
+    if (N == 0 || N >= MAX_PATH || Slash == NULL) {
+        strcpy(Out, "pinball.sys");
+        return;
+    }
+    strcpy(Slash + 1, "pinball.sys");
+    if (GetFileAttributesA(Out) == 0xFFFFFFFF) strcpy(Out, "pinball.sys");
+}
+
 static void DriversPath(const char *Leaf, char *Out)
 {
     char Dir[MAX_PATH];
@@ -90,11 +107,12 @@ static void DriversPath(const char *Leaf, char *Out)
 
 static int Install(int Boot, int ReadOnly)
 {
-    char Sys[MAX_PATH], Sav[MAX_PATH];
+    char Sys[MAX_PATH], Sav[MAX_PATH], Src[MAX_PATH];
     HKEY Key;
     DWORD Disp, Start;
     LONG R;
 
+    SourcePath(Src);
     DriversPath("pinball.sys", Sys);
     DriversPath("pinball.sav", Sav);
     if (Sys[0] == 0) {
@@ -111,7 +129,7 @@ static int Install(int Boot, int ReadOnly)
         }
     }
 
-    if (!CopyFileA("pinball.sys", Sys, FALSE)) {
+    if (!CopyFileA(Src, Sys, FALSE)) {
         printf("  error: could not copy pinball.sys to %s (error %lu).\n", Sys, GetLastError());
         printf("  put HPFSNT's pinball.sys next to hpfsinst.exe and run it again.\n");
         return 1;

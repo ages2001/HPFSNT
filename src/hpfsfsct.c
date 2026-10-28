@@ -161,6 +161,54 @@ HpfsLoadVolume (
     return Status;
 }
 
+/* Is the HPFS volume this VCB had (its serial number) still on the disk? */
+BOOLEAN
+HpfsSameVolume (
+    PHPFS_VCB Vcb
+    )
+{
+    PHPFS_BOOT_SECTOR Boot;
+    BOOLEAN Same = FALSE;
+
+    Boot = (PHPFS_BOOT_SECTOR)ExAllocatePoolWithTag(NonPagedPool, HPFS_SECTOR_SIZE, HPFS_TAG_BUFFER);
+    if (Boot == NULL) {
+        return TRUE;            /* cannot tell: as before */
+    }
+    if (NT_SUCCESS(HpfsReadSectors(Vcb->TargetDeviceObject, 0, HPFS_SECTOR_SIZE, Boot, TRUE)) &&
+        HpfsIsBootSector(Boot) && Boot->SerialNumber == Vcb->SerialNumber) {
+        Same = TRUE;
+    }
+    ExFreePool(Boot);
+    return Same;
+}
+
+/*
+ * Re-reads a volume that stays mounted under its open handles as a fresh
+ * mount would see it, after a tool wrote to it (a check repaired it, or a
+ * format replaced it): the structures, the label, the root's place and times.
+ * Vcb->Resource exclusive.
+ */
+NTSTATUS
+HpfsReloadVolume (
+    PHPFS_VCB Vcb
+    )
+{
+    NTSTATUS Status = HpfsLoadVolume(Vcb);
+
+    if (NT_SUCCESS(Status)) {
+        if (Vcb->RootDcb != NULL) {
+            Vcb->RootDcb->Fnode = Vcb->Vol.RootFnode;
+            Vcb->RootDcb->DirFnode = Vcb->Vol.RootFnode;
+        }
+        HpfsLoadLabel(Vcb);
+        if (Vcb->RootDcb != NULL) {
+            HpfsLoadRootTimes(Vcb);
+        }
+        Vcb->Vpb->SerialNumber = Vcb->SerialNumber;
+    }
+    return Status;
+}
+
 static NTSTATUS
 HpfsMountVolume (
     PHPFS_IRP_CONTEXT Ctx
@@ -396,10 +444,8 @@ HpfsVerifyVolume (
             Boot->SerialNumber == Vcb->SerialNumber) {
 
             /* Same volume; its structures may have been changed while away */
-            Status = HpfsLoadVolume(Vcb);
-            if (NT_SUCCESS(Status)) {
-                HpfsLoadLabel(Vcb);
-            } else {
+            Status = HpfsReloadVolume(Vcb);
+            if (!NT_SUCCESS(Status)) {
                 Delete = HpfsDismountVcb(Vcb);
                 Status = STATUS_WRONG_VOLUME;
             }
@@ -610,7 +656,14 @@ HpfsDismountVolume (
 
     __try {
 
-        if (!(Vcb->VcbState & VCB_STATE_DISMOUNTED)) {
+        /*
+         * Written out first - unless the program that locked the volume
+         * dismounts it: the lock wrote everything, and since then the program
+         * may have put a new file system there (a format), which nothing
+         * cached from before may be written over.
+         */
+        if (!(Vcb->VcbState & VCB_STATE_DISMOUNTED) &&
+            !((Vcb->VcbState & VCB_STATE_LOCKED) && Vcb->LockFileObject == FileObject)) {
             (VOID)HpfsFlushVolume(Vcb, TRUE);
         }
 

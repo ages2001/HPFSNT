@@ -27,7 +27,7 @@ $GCC $FLAGS -O2 $INC "$HERE/hpfscrt.c" -o "$OUT/hpfscrt.o"
 echo "Linking pinball.sys (native, subsystem 5.02)..."
 $GCC -shared -nostdlib -nostartfiles \
     -Wl,--subsystem,native -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,2 \
-    -Wl,--major-image-version,1 -Wl,--minor-image-version,0 \
+    -Wl,--major-image-version,1 -Wl,--minor-image-version,1 \
     -Wl,--major-os-version,5 -Wl,--minor-os-version,2 \
     -Wl,--image-base,0x10000 -Wl,--entry,DriverEntry -Wl,--file-alignment,0x200 \
     -Wl,--section-alignment,0x1000 \

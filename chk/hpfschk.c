@@ -49,7 +49,7 @@ main(int argc, char **argv)
     HPFS_CHECK_RESULT R;
     HPFS_STATUS St;
     const char *Target = NULL;
-    int Fix = 0, IsDrive, I, Errors, Locked = 0;
+    int Fix = 0, IsDrive, I, Errors, Locked = 0, ReadLocked = 0;
     ULONG Total;
 
     for (I = 1; I < argc; I++) {
@@ -80,6 +80,13 @@ main(int argc, char **argv)
                 return 3;
             }
             Locked = 1;
+        } else if (ImgLock(&Img) == 0) {
+            /* a read-only check of a mounted volume: locked, the driver writes
+               out what it has cached first (otherwise a stale view can show
+               problems that are not there); not dismounted */
+            ReadLocked = 1;
+        } else {
+            printf("Drive %s is in use: changes not yet written may show as errors.\n", Target);
         }
     } else {
         UCHAR Mbr[512];
@@ -110,7 +117,7 @@ main(int argc, char **argv)
         } else {
             printf("The HPFS structures of %s cannot be read (status %08lX).\n", Target, (unsigned long)St);
         }
-        if (Locked) ImgUnlock(&Img);
+        if (Locked || ReadLocked) ImgUnlock(&Img);
         ImgClose(&Img);
         return 3;
     }
@@ -135,7 +142,8 @@ main(int argc, char **argv)
         if (R.Acls) printf("%12lu files with HPFS386 access control lists.\n", (unsigned long)R.Acls);
         printf("%12lu kilobytes available.\n", (unsigned long)(R.FreeSectors / 2));
         if (R.Errors == 0) {
-            printf("\nNo errors found%s.\n", R.Dirty ? " (the volume is marked dirty)" : "");
+            /* (a mounted volume is marked dirty by the driver while it is in use) */
+            printf("\nNo errors found%s.\n", R.Dirty && !(IsDrive && !Fix) ? " (the volume is marked dirty)" : "");
         } else {
             printf("\n%lu error(s) %s.\n", (unsigned long)R.Errors,
                    Fix ? "could not be repaired" : "found; run hpfschk /F to repair");
@@ -146,6 +154,8 @@ main(int argc, char **argv)
     HpfsUnmountFree(&Vol);
     if (Locked) {
         ImgDismount(&Img);
+        ImgUnlock(&Img);
+    } else if (ReadLocked) {
         ImgUnlock(&Img);
     }
     ImgClose(&Img);

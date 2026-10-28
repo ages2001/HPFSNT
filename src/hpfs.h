@@ -186,7 +186,8 @@ typedef IO_STACK_LOCATION EXTENDED_IO_STACK_LOCATION, *PEXTENDED_IO_STACK_LOCATI
 extern PIRP HpfsXTopLevelIrp;
 #define IoGetTopLevelIrp()          (HpfsXTopLevelIrp)
 #define IoSetTopLevelIrp(I)         (HpfsXTopLevelIrp = (PIRP)(I))
-#define IoGetRequestorProcess(Irp)  ((PEPROCESS)0)
+/* (cleanup runs in the process closing the handle: its locks go) */
+#define IoGetRequestorProcess(Irp)  IoGetCurrentProcess()
 #define IoGetDeviceToVerify(T)      ((PDEVICE_OBJECT)0)
 #define IoSetDeviceToVerify(T, D)   ((void)0)
 #endif
@@ -403,6 +404,7 @@ NTSTATUS HpfsExceptionStatus(NTSTATUS Code);
 
 #define HPFS_PAGE_SIZE          0x1000
 #define HPFS_ZERO_CHUNK         0x10000
+#define HPFS_MAX_TRANSFER       0x100000    /* cap one disk IRP */
 #define HPFS_MAX_LABEL          11
 
 /* ------------------------------------------------------------------ */
@@ -579,6 +581,7 @@ typedef struct _HPFS_DATA {
     FAST_IO_DISPATCH FastIoDispatch;
     CACHE_MANAGER_CALLBACKS CacheManagerCallbacks;
     UNICODE_STRING  RegistryPath;
+    BOOLEAN         ShuttingDown;   /* IRP_MJ_SHUTDOWN: skip the disk cache-flush */
 } HPFS_DATA, *PHPFS_DATA;
 
 extern HPFS_DATA HpfsData;
@@ -685,6 +688,8 @@ NTSTATUS HpfsCommonPnp(PHPFS_IRP_CONTEXT Ctx);
 NTSTATUS HpfsLoadVolume(PHPFS_VCB Vcb);
 NTSTATUS HpfsUserFsRequest(PHPFS_IRP_CONTEXT Ctx);
 VOID     HpfsLoadLabel(PHPFS_VCB Vcb);
+NTSTATUS HpfsReloadVolume(PHPFS_VCB Vcb);
+BOOLEAN  HpfsSameVolume(PHPFS_VCB Vcb);
 
 /* hpfsmisc.c */
 NTSTATUS HpfsCommonDeviceControl(PHPFS_IRP_CONTEXT Ctx);
